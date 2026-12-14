@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>埋藏學模擬 Taphonomy Simulator</title>
+<style>
+:root{--bg:#171208;--panel:#221a10;--panel2:#2b2114;--ink:#f4ead8;--mut:#c2ab88;--acc:#e8b34b;--acc2:#9fd08a;--bad:#e07a5f;--line:#45351e}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:radial-gradient(1000px 520px at 85% -10%,#4a3517,var(--bg));color:var(--ink);line-height:1.55}
+header{padding:28px 18px 8px;max-width:1140px;margin:auto}h1{margin:0;font-size:clamp(26px,5vw,42px)}h1 .en{color:var(--acc);font-size:.55em;display:block;letter-spacing:.14em;text-transform:uppercase}
+.sub{color:var(--mut);max-width:820px}.wrap{max-width:1140px;margin:auto;padding:14px 18px 40px;display:grid;grid-template-columns:340px 1fr;gap:16px}
+@media(max-width:860px){.wrap{grid-template-columns:1fr}}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.card h2{margin:0 0 10px;font-size:17px;color:var(--acc2)}label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+label b{color:var(--ink);float:right;font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:var(--acc)}
+select,button{font:inherit;border-radius:10px;border:1px solid var(--line);background:#1a130a;color:var(--ink);padding:9px 12px;width:100%}
+button{cursor:pointer;background:var(--acc);color:#2a1a02;font-weight:700;border:none;margin-top:10px}button.ghost{background:#1a130a;color:var(--ink);border:1px solid var(--line);font-weight:500}
+canvas{width:100%;height:auto;display:block;border-radius:12px;background:#140f08;border:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin-top:12px}.stat{background:#1a130a;border:1px solid var(--line);border-radius:12px;padding:10px}.stat .v{font-size:20px;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}.stat .k{font-size:12px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}th{color:var(--mut)}
+.note{font-size:13px;color:var(--mut)}code{background:#140f08;padding:1px 6px;border-radius:6px;color:var(--acc2)}
+.bar{margin:6px 0}.bar .lab{display:flex;justify-content:space-between;font-size:13px}.bar .track{height:12px;background:#140f08;border-radius:6px;overflow:hidden}.bar .fill{height:100%;background:linear-gradient(90deg,var(--bad),var(--acc));border-radius:6px;transition:width .3s}
+footer{max-width:1140px;margin:auto;padding:0 18px 34px;color:var(--mut);font-size:13px;border-top:1px solid var(--line)}
+.preset{display:grid;grid-template-columns:1fr 1fr;gap:8px}.preset button{margin-top:0}
+</style>
+</head>
+<body>
+<header>
+<h1>埋藏學模擬<span class="en">Taphonomy Simulator</span></h1>
+<p class="sub">動物死後到考古學家挖到之間，骨頭要闖過食腐者、風化、密度篩選、破碎與發掘回收五道關卡。這頁用隨機前向模型模擬骨骼組合的形成，再計算 NISP／MNE／MNI 與骨骼部位剖面——看原始動物群如何被系統性扭曲。</p>
+</header>
+<div class="wrap">
+<section class="card" aria-label="控制面板">
+<h2>🦴 死亡組合（原始輸入）</h2>
+<label>鹿（中型）個體數 <b id="nDeerV"></b></label>
+<input type="range" id="nDeer" min="0" max="60" step="1" value="20">
+<label>野豬（中型、骨密）個體數 <b id="nPigV"></b></label>
+<input type="range" id="nPig" min="0" max="60" step="1" value="12">
+<label>兔（小型、易被食腐）個體數 <b id="nRabbitV"></b></label>
+<input type="range" id="nRabbit" min="0" max="60" step="1" value="30">
+<h2 style="margin-top:20px">🌪️ 埋藏過程強度</h2>
+<label>食腐壓力（鬣狗／狼啃食） <b id="scavV"></b></label>
+<input type="range" id="scav" min="0" max="1" step="0.05" value="0.45">
+<label>地表暴露年數（風化） <b id="yearsV"></b></label>
+<input type="range" id="years" min="0" max="12" step="0.5" value="3">
+<label>密度介導損耗強度 <b id="densV"></b></label>
+<input type="range" id="dens" min="0" max="1" step="0.05" value="0.55">
+<label>破碎程度（踩踏／敲骨取髓） <b id="fragV"></b></label>
+<input type="range" id="frag" min="0" max="1" step="0.05" value="0.35">
+<label>發掘回收率（篩網細緻度） <b id="recV"></b></label>
+<input type="range" id="rec" min="0.1" max="1" step="0.05" value="0.8">
+<div class="preset" style="margin-top:14px">
+<button class="ghost" data-preset="rapid">快速掩埋</button>
+<button class="ghost" data-preset="hyena">鬣狗巢穴</button>
+<button class="ghost" data-preset="surface">長期地表暴露</button>
+<button class="ghost" data-preset="sieve">粗篩發掘</button>
+</div>
+<button id="rerun">🎲 換隨機種子重跑</button>
+<p class="note">每個骨骼單位的存活機率 = 食腐存活 × 風化存活 × 密度存活，再經破碎（NISP 膨脹、鑑定率下降）與回收篩選。低密度部位（椎骨、肋骨、骨骺）最先消失。</p>
+</section>
+<section>
+<div class="card">
+<h2>📦 發掘出的骨骼組合</h2>
+<div class="stats" style="margin-top:0">
+<div class="stat"><div class="v" id="stNisp">—</div><div class="k">NISP 可鑑定標本數</div></div>
+<div class="stat"><div class="v" id="stMne">—</div><div class="k">MNE 最小骨骼單位數</div></div>
+<div class="stat"><div class="v" id="stMni">—</div><div class="k">MNI 最小個體數（合計）</div></div>
+<div class="stat"><div class="v" id="stTrue">—</div><div class="k">真實死亡個體數</div></div>
+<div class="stat"><div class="v" id="stSurv">—</div><div class="k">骨骼存活率</div></div>
+<div class="stat"><div class="v" id="stGnaw">—</div><div class="k">啃咬痕比例</div></div>
+</div>
+<div id="taxonTable" style="margin-top:14px"></div>
+<p class="note" id="distortNote"></p>
+</div>
+<div class="card" style="margin-top:16px">
+<h2>🦴 骨骼部位剖面 %MAU（鹿）vs 骨密度</h2>
+<canvas id="profile" width="720" height="400"></canvas>
+<p class="note" id="corrNote"></p>
+</div>
+<div class="card" style="margin-top:16px">
+<h2>☀️ 風化階段分布（Behrensmeyer 0–5）</h2>
+<div id="weatherBars"></div>
+<p class="note">階段 0 = 新鮮，5 = 骨質崩解。暴露越久、密度越低，階段越高；能存活到發掘的樣本本身已是倖存者偏差。</p>
+</div>
+</section>
+</div>
+<footer>
+<p><strong>免責聲明：</strong>本頁為非營利教育用途。物種、骨密度、存活參數與模擬結果皆為<strong>示意資料／教學模型</strong>，參數為說明概念而設計的簡化值，非任何遺址的實測資料。真實埋藏學判讀需結合骨骼表面痕跡、沉積脈絡與實驗類比。</p>
+</footer>
+<script>
+(function(){
+"use strict";
+// Skeletal elements: count per animal, bone mineral density proxy (0-1),
+// scavenging vulnerability (greasy epiphyses / axial eaten first), size (recovery)
+var ELEMENTS=[
+ {id:"skull",name:"頭骨",count:1,paired:false,density:0.55,scavVuln:0.45,size:0.9},
+ {id:"mandible",name:"下頜骨",count:2,paired:true,density:0.78,scavVuln:0.35,size:0.8},
+ {id:"vertebra",name:"椎骨",count:24,paired:false,density:0.28,scavVuln:0.85,size:0.55},
+ {id:"rib",name:"肋骨",count:26,paired:false,density:0.32,scavVuln:0.90,size:0.5},
+ {id:"scapula",name:"肩胛骨",count:2,paired:true,density:0.42,scavVuln:0.65,size:0.75},
+ {id:"humerus",name:"肱骨",count:2,paired:true,density:0.72,scavVuln:0.55,size:0.85},
+ {id:"radius",name:"橈骨",count:2,paired:true,density:0.80,scavVuln:0.40,size:0.8},
+ {id:"pelvis",name:"骨盆",count:2,paired:true,density:0.45,scavVuln:0.70,size:0.85},
+ {id:"femur",name:"股骨",count:2,paired:true,density:0.75,scavVuln:0.60,size:0.9},
+ {id:"tibia",name:"脛骨",count:2,paired:true,density:0.82,scavVuln:0.45,size:0.85},
+ {id:"metapodial",name:"掌蹠骨",count:4,paired:true,density:0.92,scavVuln:0.20,size:0.65},
+ {id:"phalanx",name:"指趾骨",count:8,paired:true,density:0.88,scavVuln:0.25,size:0.3}
+];
+var TAXA=[
+ {id:"deer",name:"鹿",sizeFactor:1.0,densityBonus:0},
+ {id:"pig",name:"野豬",sizeFactor:0.9,densityBonus:0.08},
+ {id:"rabbit",name:"兔",sizeFactor:0.45,densityBonus:-0.10}
+];
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function mulberry32(seed){var a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function randn(rng){var u=0,v=0;while(u===0)u=rng();while(v===0)v=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+// Multiplicative survival: scavenging x weathering x density-mediated attrition
+function survivalProb(el,taxon,p){
+ var dens=clamp(el.density+(taxon?taxon.densityBonus:0),0.02,0.99);
+ var sizeF=taxon?taxon.sizeFactor:1;
+ var pScav=Math.exp(-2.2*(p.scav||0)*el.scavVuln/Math.max(sizeF,0.2)*0.55);
+ var pWeath=Math.exp(-0.16*(p.years||0)*(1.15-dens));
+ var pDens=Math.exp(-2.4*(p.densityAttrition||0)*Math.pow(1-dens,1.6));
+ return clamp(pScav*pWeath*pDens,0,1);
+}
+function weatheringStage(years,density,rng){
+ var latent=years*(1.25-density)*0.55+randn(rng)*0.55;
+ return clamp(Math.floor(latent),0,5);
+}
+function pearson(xs,ys){
+ var n=xs.length;if(n<2)return 0;
+ var mx=xs.reduce(function(s,v){return s+v;},0)/n,my=ys.reduce(function(s,v){return s+v;},0)/n;
+ var num=0,dx=0,dy=0;
+ for(var i=0;i<n;i++){num+=(xs[i]-mx)*(ys[i]-my);dx+=(xs[i]-mx)*(xs[i]-mx);dy+=(ys[i]-my)*(ys[i]-my);}
+ return (dx>0&&dy>0)?num/Math.sqrt(dx*dy):0;
+}
+function simulate(params){
+ var p={counts:params.counts||{deer:20,pig:12,rabbit:30},
+   scav:params.scav==null?0.45:params.scav,
+   years:params.years==null?3:params.years,
+   densityAttrition:params.densityAttrition==null?0.55:params.densityAttrition,
+   fragmentation:params.fragmentation==null?0.35:params.fragmentation,
+   recovery:params.recovery==null?0.8:params.recovery};
+ var rng=mulberry32(params.seed==null?1:params.seed);
+ var taxa={},totNisp=0,totMne=0,totMni=0,totTrue=0,totInitial=0,totSurvived=0;
+ var weather=[0,0,0,0,0,0],gnawed=0,recoveredSpecimens=0;
+ TAXA.forEach(function(taxon){
+   var n=p.counts[taxon.id]||0;totTrue+=n;
+   var els={},taxonNisp=0,taxonMne=0,mni=0;
+   ELEMENTS.forEach(function(el){
+     var initial=n*el.count;totInitial+=initial;
+     var ps=survivalProb(el,taxon,p);
+     var survived=0,nisp=0,mne=0,left=0,right=0,unpaired=0;
+     for(var i=0;i<initial;i++){
+       if(rng()>=ps)continue;
+       survived++;
+       // fragmentation: fragments inflate NISP, lower identifiability
+       var frags=1;
+       if(rng()<p.fragmentation)frags=2+Math.floor(rng()*3); // 2-4
+       var identifiableProb=clamp(1.02-0.15*(frags-1)-0.15*p.fragmentation,0.15,1);
+       var idFrags=0;
+       for(var f=0;f<frags;f++){
+         var recProb=clamp(Math.pow(p.recovery,1.6-0.9*el.size)*(frags>1?0.85:1),0,1);
+         if(rng()<recProb&&rng()<identifiableProb)idFrags++;
+       }
+       if(idFrags>0){
+         nisp+=idFrags;mne+=1; // MNE counts the element once if any diagnostic fragment recovered
+         if(el.paired){if(i%2===0)left++;else right++;}else unpaired++;
+         recoveredSpecimens++;
+         if(rng()<p.scav*el.scavVuln*0.8)gnawed++;
+         weather[weatheringStage(p.years,clamp(el.density+taxon.densityBonus,0,1),rng)]++;
+       }
+     }
+     totSurvived+=survived;
+     var mau=el.count>0?mne/el.count:0;
+     els[el.id]={id:el.id,name:el.name,initial:initial,survived:survived,nisp:nisp,mne:mne,
+       left:left,right:right,mau:mau,density:el.density};
+     taxonNisp+=nisp;taxonMne+=mne;
+     var elMni=el.paired?Math.ceil(Math.max(left,right)/(el.count/2)):Math.ceil(unpaired/el.count);
+     if(elMni>mni)mni=elMni;
+   });
+   var maxMau=Math.max.apply(null,ELEMENTS.map(function(el){return els[el.id].mau;}).concat([0]));
+   ELEMENTS.forEach(function(el){els[el.id].pctMAU=maxMau>0?100*els[el.id].mau/maxMau:0;});
+   taxa[taxon.id]={id:taxon.id,name:taxon.name,trueCount:n,elements:els,
+     nisp:taxonNisp,mne:taxonMne,mni:mni};
+   totNisp+=taxonNisp;totMne+=taxonMne;totMni+=mni;
+ });
+ var deerEls=ELEMENTS.map(function(el){return taxa.deer.elements[el.id];});
+ return {params:p,taxa:taxa,nisp:totNisp,mne:totMne,mni:totMni,trueCount:totTrue,
+   initialElements:totInitial,survivedElements:totSurvived,
+   survivalRate:totInitial>0?totSurvived/totInitial:0,
+   gnawRate:recoveredSpecimens>0?gnawed/recoveredSpecimens:0,
+   weathering:weather,
+   densityCorr:pearson(deerEls.map(function(e){return e.density;}),deerEls.map(function(e){return e.pctMAU;}))};
+}
+// Inverse correction: divide MAU by modelled survival to estimate original abundance
+function correctedMAU(result,taxonId){
+ var taxon=TAXA.filter(function(t){return t.id===taxonId;})[0];
+ return ELEMENTS.map(function(el){
+   var ps=Math.max(survivalProb(el,taxon,result.params),0.01);
+   var rec=Math.max(Math.pow(result.params.recovery,1.6-0.9*el.size),0.02);
+   return {id:el.id,name:el.name,rawMAU:result.taxa[taxonId].elements[el.id].mau,
+     corrected:result.taxa[taxonId].elements[el.id].mau/(ps*Math.max(rec,0.01))};
+ });
+}
+window.__app={ELEMENTS:ELEMENTS,TAXA:TAXA,survivalProb:survivalProb,simulate:simulate,
+ weatheringStage:weatheringStage,pearson:pearson,correctedMAU:correctedMAU,mulberry32:mulberry32};
+
+/* ---------- UI ---------- */
+var $=function(id){return document.getElementById(id);};
+var seed=2024;
+var PRESETS={
+ rapid:{scav:0.05,years:0.5,dens:0.1,frag:0.1,rec:0.9},
+ hyena:{scav:0.95,years:1.5,dens:0.7,frag:0.6,rec:0.8},
+ surface:{scav:0.4,years:10,dens:0.8,frag:0.5,rec:0.8},
+ sieve:{scav:0.3,years:2,dens:0.4,frag:0.4,rec:0.25}
+};
+function readParams(){
+ return {counts:{deer:+$("nDeer").value,pig:+$("nPig").value,rabbit:+$("nRabbit").value},
+  scav:+$("scav").value,years:+$("years").value,densityAttrition:+$("dens").value,
+  fragmentation:+$("frag").value,recovery:+$("rec").value,seed:seed};
+}
+function drawProfile(r){
+ var cv=$("profile"),ctx=null;
+ try{ctx=cv&&cv.getContext?cv.getContext("2d"):null;}catch(e){ctx=null;}
+ if(!ctx)return;
+ var W=cv.width,H=cv.height,padL=44,padB=64,padT=18;
+ ctx.clearRect(0,0,W,H);
+ var els=ELEMENTS.map(function(el){return r.taxa.deer.elements[el.id];});
+ var bw=(W-padL-16)/els.length;
+ ctx.strokeStyle="#45351e";ctx.fillStyle="#c2ab88";ctx.font="11px system-ui";ctx.textAlign="center";
+ for(var g=0;g<=4;g++){var v=g*25,y=H-padB-(v/100)*(H-padB-padT);
+   ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W-8,y);ctx.stroke();ctx.fillText(v+"%",padL-20,y+4);}
+ els.forEach(function(e,i){
+   var x=padL+i*bw+3,h=(e.pctMAU/100)*(H-padB-padT),y=H-padB-h;
+   var grad=ctx.createLinearGradient(0,y,0,H-padB);
+   grad.addColorStop(0,"#e8b34b");grad.addColorStop(1,"#8a5a1d");
+   ctx.fillStyle=grad;ctx.fillRect(x,y,bw-6,h);
+   ctx.fillStyle="#f4ead8";ctx.font="600 11px system-ui";
+   ctx.fillText(e.pctMAU.toFixed(0),x+(bw-6)/2,y-5);
+   ctx.save();ctx.translate(x+(bw-6)/2,H-padB+8);ctx.rotate(-0.6);
+   ctx.textAlign="right";ctx.fillStyle="#c2ab88";ctx.fillText(e.name,0,0);ctx.restore();
+   // density marker
+   var dy=H-padB-e.density*(H-padB-padT);
+   ctx.fillStyle="#9fd08a";ctx.beginPath();ctx.arc(x+(bw-6)/2,dy,4,0,7);ctx.fill();
+ });
+ ctx.fillStyle="#9fd08a";ctx.textAlign="left";ctx.font="12px system-ui";
+ ctx.fillText("● 骨密度（相對）",padL+4,padT+2);
+ ctx.fillStyle="#e8b34b";ctx.fillText("■ %MAU",padL+130,padT+2);
+}
+function update(){
+ $("nDeerV").textContent=$("nDeer").value;$("nPigV").textContent=$("nPig").value;$("nRabbitV").textContent=$("nRabbit").value;
+ $("scavV").textContent=(+$("scav").value).toFixed(2);$("yearsV").textContent=$("years").value+" 年";
+ $("densV").textContent=(+$("dens").value).toFixed(2);$("fragV").textContent=(+$("frag").value).toFixed(2);
+ $("recV").textContent=(+$("rec").value).toFixed(2);
+ var r=simulate(readParams());
+ $("stNisp").textContent=r.nisp;$("stMne").textContent=r.mne;$("stMni").textContent=r.mni;
+ $("stTrue").textContent=r.trueCount;
+ $("stSurv").textContent=(r.survivalRate*100).toFixed(1)+"%";
+ $("stGnaw").textContent=(r.gnawRate*100).toFixed(1)+"%";
+ $("taxonTable").innerHTML="<table><tr><th>物種</th><th>真實個體</th><th>NISP</th><th>MNE</th><th>MNI</th><th>MNI/真實</th><th>真實占比</th><th>MNI 占比</th></tr>"+
+  TAXA.map(function(t){var x=r.taxa[t.id];
+    return "<tr><td>"+t.name+"</td><td>"+x.trueCount+"</td><td>"+x.nisp+"</td><td>"+x.mne+"</td><td>"+x.mni+"</td><td>"+
+     (x.trueCount?(x.mni/x.trueCount).toFixed(2):"—")+"</td><td>"+
+     (r.trueCount?(100*x.trueCount/r.trueCount).toFixed(0)+"%":"—")+"</td><td>"+
+     (r.mni?(100*x.mni/r.mni).toFixed(0)+"%":"—")+"</td></tr>";}).join("")+"</table>";
+ var rabbit=r.taxa.rabbit;
+ $("distortNote").textContent="扭曲觀察：兔真實有 "+rabbit.trueCount+" 隻，MNI 只剩 "+rabbit.mni+
+   "；NISP（"+r.nisp+"）因破碎可大於 MNE（"+r.mne+"），兩者都不是個體數。MNI 是下限、且受最耐存部位主導——比較物種豐度時必須先想埋藏過程。";
+ drawProfile(r);
+ $("corrNote").textContent="鹿 %MAU 與骨密度的 Pearson r = "+r.densityCorr.toFixed(2)+
+   (r.densityCorr>0.5?"（強正相關：剖面主要由密度篩選塑造，而非人類搬運選擇——這是經典的 equifinality 警告）":
+    r.densityCorr>0.2?"（中度正相關：密度篩選正在塑造剖面）":"（弱相關：此情境下密度篩選不主導）")+"。";
+ var wTot=r.weathering.reduce(function(s,v){return s+v;},0)||1;
+ $("weatherBars").innerHTML=r.weathering.map(function(c,i){
+   var pct=100*c/wTot;
+   return '<div class="bar"><div class="lab"><span>階段 '+i+'</span><span>'+c+'（'+pct.toFixed(1)+'%）</span></div>'+
+     '<div class="track"><div class="fill" style="width:'+pct.toFixed(1)+'%"></div></div></div>';
+ }).join("");
+}
+["nDeer","nPig","nRabbit","scav","years","dens","frag","rec"].forEach(function(id){
+ $(id).addEventListener("input",update);
+});
+document.querySelectorAll("[data-preset]").forEach(function(b){
+ b.addEventListener("click",function(){
+   var p=PRESETS[b.getAttribute("data-preset")];
+   $("scav").value=p.scav;$("years").value=p.years;$("dens").value=p.dens;
+   $("frag").value=p.frag;$("rec").value=p.rec;update();
+ });
+});
+$("rerun").addEventListener("click",function(){seed+=7919;update();});
+update();
+})();
+</script>
+</body>
+</html>
